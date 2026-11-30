@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>iAudit Licences</title>
+<style>
+:root {
+  --bg: #f3f5f8; --panel: #fff; --ink: #1b2533; --muted: #5d6877; --line: #dce2ea; --accent: #1f4e79; --accent-ink: #fff; --accent-soft: #e7eff7;
+  --ok: #1d7044; --ok-soft: #e4f2ea; --warn: #8a5300; --warn-soft: #fbf0dd; --bad: #a12a22; --bad-soft: #fae6e4; --rail: #13233a;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0f151d; --panel: #161e29; --ink: #e3e9f1; --muted: #98a5b5; --line: #2a3646; --accent: #7fb0e0; --accent-ink: #0d1724; --accent-soft: #1b2a3d;
+    --ok: #74c99a; --ok-soft: #15301f; --warn: #e9b560; --warn-soft: #33270f; --bad: #f08c84; --bad-soft: #3a1c1a; --rail: #0b121b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
+header { background: var(--rail); color: #e8eef6; padding: calc(14px + env(safe-area-inset-top)) 16px 14px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 2; }
+header b { font-size: 1.15rem; } header b span { color: #f07a63; }
+header small { display: block; color: #93a4ba; font-size: 0.72rem; letter-spacing: .12em; text-transform: uppercase; }
+main { padding: 14px 16px 90px; max-width: 640px; margin: 0 auto; display: grid; gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 10px; }
+h2 { font-size: 1.05rem; margin: 0; }
+label { font-size: 0.8rem; color: var(--muted); font-weight: 600; display: grid; gap: 4px; }
+input, select { font: inherit; font-size: 16px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); width: 100%; }
+button { font: inherit; font-weight: 600; font-size: 0.95rem; border-radius: 8px; padding: 11px 14px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); cursor: pointer; min-height: 44px; }
+button.ghost { background: transparent; color: var(--accent); border-color: var(--line); }
+button.danger { background: transparent; color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+button[disabled] { opacity: .5; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row > * { flex: 1 1 auto; }
+.chip { display: inline-block; font-size: 0.72rem; font-weight: 700; border-radius: 4px; padding: 2px 8px; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); } .chip.warn { background: var(--warn-soft); color: var(--warn); } .chip.bad { background: var(--bad-soft); color: var(--bad); }
+.muted { color: var(--muted); font-size: 0.85rem; }
+.lic-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.lic-head b { font-size: 1.1rem; }
+.user { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 6px; }
+.user .top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+code { font-family: Consolas, ui-monospace, monospace; font-size: 0.82rem; }
+.keybox { font-family: Consolas, ui-monospace, monospace; font-size: 0.72rem; word-break: break-all; background: var(--accent-soft); border-radius: 8px; padding: 10px; }
+#toast { position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: 616px; margin: 0 auto; padding: 12px 14px; border-radius: 10px; background: var(--ink); color: var(--panel); font-size: 0.9rem; box-shadow: 0 8px 28px rgba(0,0,0,.25); display: none; z-index: 5; }
+#toast.on { display: block; } #toast.bad { background: var(--bad); color: #fff; }
+details summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+<header><div><b><span>i</span>Audit</b><small>Licences</small></div><button class="ghost" id="lockbtn" style="color:#e8eef6;border-color:#24364f;min-height:36px;padding:6px 12px" hidden>Lock</button></header>
+<main id="app"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+/* iAudit licences on the phone. Nothing secret is in this page: the licence list and the encrypted signing key are read
+   from the owner's private GitHub repository with the owner's token; the key is decrypted here with the owner's
+   passphrase and kept only in memory until the page is locked or closed. */
+const ROLE = { preparer: "Preparer", reviewer: "Reviewer", partner: "Partner", admin: "Firm administrator" };
+const S = { token: "", owner: "", adminRepo: "iaudit-admin", key: null, reg: null, regSha: null, newKey: null, busy: false };
+const $ = (id) => document.getElementById(id);
+const h = (tag, a = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(a)) { if (v == null || v === false) continue; if (k === "text") e.textContent = v; else if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v); } for (const c of kids.flat()) if (c != null) e.append(c); return e; };
+const ls = { get: (k, d) => { try { const v = localStorage.getItem("ial:" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("ial:" + k, JSON.stringify(v)); } catch (e) { /* private mode */ } }, del: (k) => { try { localStorage.removeItem("ial:" + k); } catch (e) { /* */ } } };
+function toast(msg, bad) { const t = $("toast"); t.textContent = msg; t.className = "on" + (bad ? " bad" : ""); clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ""; }, bad ? 7000 : 3500); }
+const b64u = { enc: (u8) => { let s = ""; for (const b of u8) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); },
+  dec: (s) => Uint8Array.from(atob(String(s).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(s).length + 3) % 4)), (c) => c.charCodeAt(0)) };
+const utf8b64 = (s) => { const u = new TextEncoder().encode(s); let t = ""; for (const b of u) t += String.fromCharCode(b); return btoa(t); };
+const b64utf8 = (b) => new TextDecoder().decode(Uint8Array.from(atob(String(b).replace(/\s+/g, "")), (c) => c.charCodeAt(0)));
+const rand = (n) => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", u = crypto.getRandomValues(new Uint8Array(n)); return [...u].map((b) => A[b % 32]).join(""); };
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtDate = (iso) => { if (!iso) return "no end date"; const [y, m, d] = iso.split("-").map(Number); return `${d} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][m - 1]} ${y}`; };
+/* ---------- GitHub */
+async function gh(method, repo, path, body) {
+  const url = `https://api.github.com/repos/${repo.includes("/") ? repo : S.owner + "/" + repo}/contents/${path.split("/").map(encodeURIComponent).join("/")}`;
+  const r = await fetch(url + (method === "GET" ? "?t=" + Date.now() : ""), { method, cache: "no-store", headers: { Authorization: "Bearer " + S.token, Accept: "application/vnd.github+json" }, body: body ? JSON.stringify(body) : undefined });
+  if (method === "GET" && r.status === 404) return null;
+  if (!r.ok) throw new Error(r.status === 401 ? "GitHub refused the token (401). Check it, or create a new one." : r.status === 403 ? "The token has no permission for " + repo + " (403)." : r.status === 409 ? "Someone else changed the list at the same moment. Try again." : `GitHub answered ${r.status}.`);
+  return r.json();
+}
+async function ghRead(repo, path) { const j = await gh("GET", repo, path); return j ? { sha: j.sha, text: b64utf8(j.content) } : null; }
+async function ghWrite(repo, path, text, sha, msg) { const j = await gh("PUT", repo, path, Object.assign({ message: msg, content: utf8b64(text) }, sha ? { sha } : {})); return j.content.sha; }
+/* ---------- signing */
+async function unlockKey(enc, pass) {
+  const salt = b64u.dec(enc.salt), iv = b64u.dec(enc.iv);
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  const aes = await crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: enc.iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  let jwk; try { jwk = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, aes, b64u.dec(enc.data)))); } catch (e) { throw new Error("Wrong passphrase."); }
+  return crypto.subtle.importKey("jwk", { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, d: jwk.d }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+}
+async function sign(obj) { const p = b64u.enc(new TextEncoder().encode(JSON.stringify(obj))); const s = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, S.key, new TextEncoder().encode(p)); return p + "." + b64u.enc(new Uint8Array(s)); }
+const su = (r) => `https://raw.githubusercontent.com/${r.gh.repo}/${r.gh.branch}/${r.gh.path}`;
+async function statusToken(r) { const lic = {}; for (const L of r.licences) { const users = {}; for (const u of L.users) if (u.st === "revoked") users[u.uid] = "revoked"; lic[L.id] = { st: L.st, exp: L.exp || null, mode: L.mode, users }; } return sign({ v: 1, at: new Date().toISOString(), lic }); }
+/* ---------- load, change, save and publish in one step */
+async function loadReg() { const f = await ghRead(S.adminRepo, "registry.json"); if (!f) throw new Error("No licence list in " + S.adminRepo + ". Set up phone access from iAudit on your computer first."); S.reg = JSON.parse(f.text); S.regSha = f.sha; }
+async function change(what, fn) {
+  if (S.busy) return; S.busy = true; render();
+  try {
+    await loadReg();                                   // always start from the latest list
+    const msg = await fn(S.reg); if (msg instanceof Error) throw msg;
+    S.reg.updated = new Date().toISOString(); S.reg.by = "phone";
+    const st = await statusToken(S.reg), cur = await gh("GET", S.reg.gh.repo, S.reg.gh.path);
+    await gh("PUT", S.reg.gh.repo, S.reg.gh.path, Object.assign({ message: "Licence status (phone): " + what, content: btoa(st), branch: S.reg.gh.branch }, cur ? { sha: cur.sha } : {}));
+    S.reg.published = new Date().toISOString(); S.reg.dirty = false;
+    S.regSha = await ghWrite(S.adminRepo, "registry.json", JSON.stringify(S.reg, null, 1), S.regSha, "Licences (phone): " + what);
+    toast((typeof msg === "string" ? msg : what) + ". Published: licensed copies apply it within a few hours, or at once with Check now.");
+  } catch (e) { toast(e.message || String(e), true); }
+  S.busy = false; render();
+}
+/* ---------- screens */
+function render() {
+  const app = $("app"); app.innerHTML = ""; $("lockbtn").hidden = !S.key;
+  if (!S.key) return app.append(unlockScreen());
+  if (S.newKey) app.append(newKeyCard());
+  for (const L of S.reg.licences) app.append(licCard(L));
+  if (!S.reg.licences.length) app.append(h("div", { class: "card" }, h("p", { class: "muted", text: "No licences yet. Create the first one in iAudit on your computer, or below." })));
+  app.append(newLicCard());
+  app.append(h("p", { class: "muted", style: "text-align:center", text: `Last change ${S.reg.updated ? new Date(S.reg.updated).toLocaleString() : "-"}${S.reg.by ? " (" + S.reg.by + ")" : ""}` }));
+}
+function unlockScreen() {
+  const tok = h("input", { type: "password", placeholder: S.token ? "Saved on this phone" : "GitHub token", autocomplete: "off" });
+  const pass = h("input", { type: "password", placeholder: "Your iAudit passphrase", autocomplete: "current-password" });
+  const btn = h("button", { text: "Unlock", onclick: async () => {
+    btn.disabled = true; btn.textContent = "Unlocking…";
+    try {
+      if (tok.value.trim()) { S.token = tok.value.trim(); ls.set("token", S.token); }
+      if (!S.token) throw new Error("Enter your GitHub token.");
+      const enc = await ghRead(S.adminRepo, "signing-key.enc.json"); if (!enc) throw new Error("No encrypted key in " + S.adminRepo + ". Set up phone access from iAudit on your computer first.");
+      S.key = await unlockKey(JSON.parse(enc.text), pass.value); await loadReg(); render();
+    } catch (e) { toast(e.message || String(e), true); btn.disabled = false; btn.textContent = "Unlock"; }
+  } });
+  pass.addEventListener("keydown", (e) => { if (e.key === "Enter") btn.click(); });
+  return h("div", { class: "card" }, h("h2", { text: "Unlock" }), h("p", { class: "muted", text: "Your passphrase opens the signing key on this phone until you lock or close the page. The token is remembered on this phone only." }),
+    h("label", {}, "GitHub token", tok), h("label", {}, "Passphrase", pass), btn,
+    h("details", {}, h("summary", { text: "Settings" }), h("div", { style: "display:grid;gap:8px;margin-top:8px" },
+      (() => { const i = h("input", { value: S.owner }); i.addEventListener("change", () => { S.owner = i.value.trim(); ls.set("owner", S.owner); }); return h("label", {}, "GitHub account", i); })(),
+      (() => { const i = h("input", { value: S.adminRepo }); i.addEventListener("change", () => { S.adminRepo = i.value.trim(); ls.set("adminRepo", S.adminRepo); }); return h("label", {}, "Private repository (licence list)", i); })(),
+      h("button", { class: "ghost", text: "Forget the token on this phone", onclick: () => { ls.del("token"); S.token = ""; toast("Token removed from this phone."); render(); } }))));
+}
+function licCard(L) {
+  const act = L.users.filter((u) => u.st !== "revoked").length, chip = L.st === "active" ? "ok" : L.st === "suspended" ? "warn" : "bad";
+  const exp = h("input", { type: "date", value: L.exp || "" });
+  const card = h("div", { class: "card" },
+    h("div", { class: "lic-head" }, h("div", {}, h("b", { text: L.firm }), h("div", { class: "muted", text: `${act} of ${L.max} users · ends ${fmtDate(L.exp)} · when stopped: ${L.mode === "locked" ? "fully locked" : "read only"}` })), h("span", { class: "chip " + chip, text: L.st === "active" ? "Active" : L.st === "suspended" ? "Suspended" : "Revoked" })),
+    h("div", { class: "row" },
+      L.st === "active" ? confirmBtn("Suspend", "Tap again to suspend", () => change(`${L.firm} suspended`, (r) => { find(r, L).st = "suspended"; }), "ghost") : h("button", { class: "ghost", disabled: S.busy, text: "Reactivate", onclick: () => change(`${L.firm} reactivated`, (r) => { find(r, L).st = "active"; }) }),
+      L.st !== "revoked" ? confirmBtn("Revoke licence", "Tap again: revoke for good", () => change(`${L.firm} revoked`, (r) => { find(r, L).st = "revoked"; }), "danger") : null),
+    h("div", { class: "row" }, h("label", { style: "flex:2" }, "End date", exp), h("button", { class: "ghost", disabled: S.busy, style: "align-self:end;flex:1", text: "Save date", onclick: () => change(`${L.firm} end date ${exp.value ? fmtDate(exp.value) : "removed"}`, (r) => { find(r, L).exp = exp.value || null; }) })));
+  for (const u of L.users) card.append(h("div", { class: "user" },
+    h("div", { class: "top" }, h("div", {}, h("b", { text: u.name }), h("div", { class: "muted" }, ROLE[u.role] || u.role, " · ", h("code", { text: u.dev }))), h("span", { class: "chip " + (u.st === "revoked" ? "bad" : "ok"), text: u.st === "revoked" ? "Revoked" : "Active" })),
+    h("div", { class: "row" },
+      u.st === "revoked" ? h("button", { class: "ghost", disabled: S.busy, text: "Restore access", onclick: () => change(`${u.name} restored`, (r) => { const l = find(r, L); if (l.users.filter((x) => x.st !== "revoked").length >= l.max) return new Error(`All ${l.max} user places are used.`); l.users.find((x) => x.uid === u.uid).st = "active"; }) })
+        : confirmBtn("Remove access", "Tap again to remove", () => change(`${u.name} removed`, (r) => { find(r, L).users.find((x) => x.uid === u.uid).st = "revoked"; }), "danger"),
+      u.key ? h("button", { class: "ghost", text: "Send key", onclick: () => shareKey(u.name, u.key) }) : null)));
+  card.append(addUserForm(L));
+  return card;
+}
+function find(r, L) { const l = r.licences.find((x) => x.id === L.id); if (!l) throw new Error("This licence is no longer in the list."); return l; }
+function confirmBtn(label, again, fn, cls) { const b = h("button", { class: cls, disabled: S.busy, text: label }); let armed = false, t; b.addEventListener("click", () => { if (!armed) { armed = true; b.textContent = again; t = setTimeout(() => { armed = false; b.textContent = label; }, 4000); return; } clearTimeout(t); fn(); }); return b; }
+function addUserForm(L) {
+  const nm = h("input", { placeholder: "Full name" }), role = h("select", {}, Object.entries(ROLE).map(([v, t]) => h("option", { value: v, text: t }))), dev = h("input", { placeholder: "ABCD-EFGH-JKLM", autocapitalize: "characters", autocomplete: "off" });
+  return h("details", { class: "user" }, h("summary", { text: "Add a user" }), h("div", { style: "display:grid;gap:8px;margin-top:8px" },
+    h("label", {}, "Name", nm), h("label", {}, "Role", role), h("label", {}, "Computer code (shown on their iAudit)", dev),
+    h("button", { disabled: S.busy, text: "Create key", onclick: () => {
+      const name = nm.value.trim(), code = dev.value.trim().toUpperCase();
+      if (!name) return toast("Enter the user's name.", true);
+      if (!/^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code)) return toast("The computer code looks like ABCD-EFGH-JKLM.", true);
+      change(`${name} added to ${L.firm}`, async (r) => {
+        const l = find(r, L); if (l.users.filter((x) => x.st !== "revoked").length >= l.max) return new Error(`All ${l.max} user places are used. Remove someone or raise the number on your computer.`);
+        const uid = "U-" + rand(6), key = await sign({ v: 1, t: "user", lic: l.id, firm: l.firm, uid, name, role: role.value, dev: code, exp: l.exp || null, mode: l.mode, su: su(r), iat: new Date().toISOString() });
+        l.users.push({ uid, name, role: role.value, dev: code, st: "active", at: new Date().toISOString(), key, by: "phone" });
+        S.newKey = { name, key, firm: l.firm }; window.scrollTo(0, 0); return `Key created for ${name}`;
+      });
+    } })));
+}
+function newKeyCard() {
+  const k = S.newKey;
+  return h("div", { class: "card", style: "border-color:var(--ok)" }, h("h2", { text: `Key for ${k.name}` }), h("p", { class: "muted", text: "Send it to them. They paste it into iAudit and press Activate. It works only on their computer." }), h("div", { class: "keybox", text: k.key }),
+    h("div", { class: "row" }, h("button", { text: "Send (WhatsApp, email…)", onclick: () => shareKey(k.name, k.key) }), h("button", { class: "ghost", text: "Copy", onclick: async () => { try { await navigator.clipboard.writeText(k.key); toast("Key copied."); } catch (e) { toast("Copy failed: press and hold the key to copy it.", true); } } }), h("button", { class: "ghost", text: "Done", onclick: () => { S.newKey = null; render(); } })));
+}
+async function shareKey(name, key) {
+  const text = `Your iAudit activation key (${name}):\n\n${key}\n\nOpen iAudit, paste the key and press Activate.`;
+  if (navigator.share) { try { await navigator.share({ title: "iAudit activation key", text }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(text); toast("Message copied: paste it in WhatsApp or email."); } catch (e) { location.href = "https://wa.me/?text=" + encodeURIComponent(text); }
+}
+function newLicCard() {
+  const firm = h("input", { placeholder: "Firm name" }), max = h("input", { type: "number", min: "1", value: "5", inputmode: "numeric" }), exp = h("input", { type: "date", value: new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10) });
+  return h("details", { class: "card" }, h("summary", { text: "New licence" }), h("div", { style: "display:grid;gap:8px" }, h("label", {}, "Firm", firm), h("div", { class: "row" }, h("label", {}, "Users", max), h("label", {}, "Ends", exp)),
+    h("button", { disabled: S.busy, text: "Create licence", onclick: () => { const f = firm.value.trim(); if (!f) return toast("Enter the firm name.", true); change(`Licence created for ${f}`, (r) => { r.licences.push({ id: "L-" + rand(5), firm: f, max: Math.max(1, +max.value || 1), exp: exp.value || null, mode: "readonly", st: "active", users: [], at: new Date().toISOString() }); }); } })));
+}
+/* ---------- start */
+(() => {
+  const m = /^([^.]+)\.github\.io$/.exec(location.hostname);
+  S.owner = ls.get("owner", m ? m[1] : ""); S.adminRepo = ls.get("adminRepo", "iaudit-admin"); S.token = ls.get("token", "");
+  $("lockbtn").addEventListener("click", () => { S.key = null; S.reg = null; S.newKey = null; render(); toast("Locked."); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { clearTimeout(S.idle); S.idle = setTimeout(() => { S.key = null; S.reg = null; S.newKey = null; render(); }, 5 * 60e3); } else clearTimeout(S.idle); });
+  render();
+})();
+</script>
+</body>
+</html>
